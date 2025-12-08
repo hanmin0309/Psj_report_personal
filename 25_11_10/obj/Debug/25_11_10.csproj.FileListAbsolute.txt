@@ -45,3 +45,4 @@ C:\Users\kdg57\Desktop\25학년도 2학기\SQL프로그래밍\25_11_10\25_11_10\
 C:\Users\kdg57\Desktop\25학년도 2학기\SQL프로그래밍\25_11_10\25_11_10\obj\Debug\25_11_10.exe
 C:\Users\kdg57\Desktop\25학년도 2학기\SQL프로그래밍\25_11_10\25_11_10\obj\Debug\25_11_10.pdb
 C:\Users\kdg57\Desktop\25학년도 2학기\SQL프로그래밍\25_11_10\25_11_10\obj\Debug\25_11_10.exe.config
+C:\Users\kdg57\Desktop\25학년도 2학기\SQL프로그래밍\25_11_10\25_11_10\obj\Debug\_25_11_10.OrderSearchForm.resources

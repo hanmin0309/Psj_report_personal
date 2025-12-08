@@ -68,14 +68,15 @@ namespace _25_11_10
                                 SUM(amount * price)  AS '일일_판매액'
                             FROM salesTBL
                             WHERE DATE(sale_time) = @date
+                                AND status = 'NORMAL'
                             GROUP BY user_id
                             ORDER BY user_id;";
 
                     cmd.CommandText = sql;
                     cmd.Parameters.AddWithValue("@date", dt);
 
-                    cmd.CommandText = sql;
-                    cmd.Parameters.AddWithValue("@date", dt);
+                    //cmd.CommandText = sql;
+                    //cmd.Parameters.AddWithValue("@date", dt);
                 }
                 // 2) 커피별 일일 판매량/판매액
                 else if (selected == "커피별 일일 판매량/액")
@@ -89,6 +90,7 @@ namespace _25_11_10
                             JOIN coffeeTBL c
                               ON s.coffee_id = c.coffee_id
                             WHERE DATE(s.sale_time) = @date
+                                AND status = 'NORMAL'
                             GROUP BY c.coffee_name
                             ORDER BY c.coffee_name;";
 
@@ -111,7 +113,8 @@ namespace _25_11_10
                         JOIN coffeeTBL c
                           ON s.coffee_id = c.coffee_id
                         WHERE YEAR(s.sale_time) = @year
-                          AND MONTH(s.sale_time) = @month
+                           AND MONTH(s.sale_time) = @month
+                           AND status = 'NORMAL'
                         GROUP BY c.coffee_name, DATE_FORMAT(s.sale_time, '%Y-%m')
                         ORDER BY c.coffee_name;";
 

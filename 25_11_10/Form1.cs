@@ -1,11 +1,26 @@
 ﻿using System;
 using System.Windows.Forms;
 using MySql.Data.MySqlClient;
+using System.Collections.Generic;
 
 namespace _25_11_10
 {
     public partial class Form1 : Form
     {
+        // [장바구니용 클래스 & 리스트]
+        class CartItem
+        {
+            public int CoffeeId { get; set; }
+            public string CoffeeName { get; set; }
+            public int UnitPrice { get; set; }
+            public int Amount { get; set; }
+
+            public int LineTotal => UnitPrice * Amount;
+        }
+
+        // 장바구니 목록
+        private System.Collections.Generic.List<CartItem> cart = new System.Collections.Generic.List<CartItem>();
+
         // [DB 연결 문자열 및 현재 로그인 사용자]
         string connStr = "server=223.130.151.111;port=3306;database=s5973181;uid=s5973181;pwd=s5973181;";
         string currentUser = "";   // 로그인 안 했으면 guest 처리
@@ -20,6 +35,12 @@ namespace _25_11_10
         private void Form1_Load(object sender, EventArgs e)
         {
             LoadCoffeeButtons();
+
+            dgvDailyResult.Visible = false;
+            normal_state_label.Text = "주문목록";
+            btnOrderSearch.Visible = false;
+            // 기본값: admin이 아닌 상태이므로 카트는 항상 보이게
+            dgvCart.Visible = true;
         }
 
         // [메뉴 버튼 동적 생성 모듈]
@@ -90,7 +111,7 @@ namespace _25_11_10
                         btn.Click += (s, e) =>
                         {
                             int id = (int)((Button)s).Tag;
-                            SellCoffee(id);
+                            AddToCart(id);
                         };
 
                         parent.Controls.Add(btn);
@@ -100,10 +121,7 @@ namespace _25_11_10
             }
         }
 
-        // [공통 판매 처리 모듈]
-        // - 어떤 커피 버튼이 눌리든, 해당 coffee_id만 넘기면
-        //   1) coffeeTBL 에서 가격을 조회하고
-        //   2) salesTBL 에 판매 기록(사용자, 커피, 수량, 가격, 시간)을 INSERT
+        //이제 SellCoffee는 옛 유산
         private void SellCoffee(int coffee_id)
         {
             using (MySqlConnection conn = new MySqlConnection(connStr))
@@ -184,6 +202,24 @@ namespace _25_11_10
                             currentUser = id;
                             logout_label.Text = $"{currentUser} 님 로그인 중";
 
+                            // admin 이면 관리자용 그리드 표시
+                            if (currentUser == "admin")
+                            {
+                                dgvDailyResult.Visible = true;
+                                normal_state_label.Text = "관리자용 화면";
+
+                                dgvCart.Visible = false; // 어드민은 카트볼필요X
+                                btnOrderSearch.Visible = true;
+                            }
+                            else
+                            {
+                                dgvDailyResult.Visible = false;
+                                normal_state_label.Text = "주문목록";
+
+                                dgvCart.Visible = true;
+                                btnOrderSearch.Visible = false;
+                            }
+
                             // 2) 로그인 로그 기록 (userLogTBL INSERT)
                             string logSql = "INSERT INTO userLogTBL (user_id, login_time) VALUES (@user_id, @login_time)";
                             using (MySqlCommand logCmd = new MySqlCommand(logSql, conn))
@@ -212,38 +248,7 @@ namespace _25_11_10
         // - 화면의 로그인 상태 초기화
         private void log_out_btn_Click(object sender, EventArgs e)
         {
-            if (!string.IsNullOrEmpty(currentUser))
-            {
-                using (MySqlConnection conn = new MySqlConnection(connStr))
-                {
-                    conn.Open();
-                    try
-                    {
-                        // 1) 현재 유저의 가장 최근 로그인 로그에 logout_time 업데이트
-                        string sql = @"
-                            UPDATE userLogTBL
-                            SET logout_time = @logout_time
-                            WHERE user_id = @user_id
-                            ORDER BY log_id DESC
-                            LIMIT 1";
-
-                        using (MySqlCommand cmd = new MySqlCommand(sql, conn))
-                        {
-                            cmd.Parameters.AddWithValue("@logout_time", DateTime.Now);
-                            cmd.Parameters.AddWithValue("@user_id", currentUser);
-                            cmd.ExecuteNonQuery();
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show("로그아웃 기록 중 오류: " + ex.Message);
-                    }
-                }
-            }
-
-            // 2) 화면 상태 초기화
-            currentUser = "";
-            logout_label.Text = "";
+         
         }
 
         // [개별 메뉴 버튼 클릭 처리 모듈]
@@ -252,19 +257,21 @@ namespace _25_11_10
         // 아메리카노 버튼 클릭 (coffee_id = 1 가정)
         private void Americano_btn_Click(object sender, EventArgs e)
         {
-            SellCoffee(1);
+            AddToCart(1);
         }
 
         // 라떼 버튼 클릭 (coffee_id = 3 가정)
         private void Latte_btn_Click(object sender, EventArgs e)
         {
-            SellCoffee(3);
+            AddToCart(3);
+
         }
 
         // 카페모카 버튼 클릭 (coffee_id = 2 가정)
         private void cafeMoca_btn_Click(object sender, EventArgs e)
         {
-            SellCoffee(2);
+            AddToCart(2);
+
         }
 
         // [메뉴 추가 모듈 호출]
@@ -307,7 +314,7 @@ namespace _25_11_10
             btn.Click += (s, e) =>
             {
                 int id = (int)((Button)s).Tag;
-                SellCoffee(id);
+                AddToCart(id);
             };
 
             cafeMoca_btn.Parent.Controls.Add(btn);
@@ -334,6 +341,20 @@ namespace _25_11_10
         // label2 Click 이벤트
         private void label2_Click(object sender, EventArgs e)
         {
+            if (currentUser == "admin")
+            {
+                // 관리자: 시간별 주문 검색 + 취소도 가능
+                OrderSearchForm f = new OrderSearchForm();
+                f.StartPosition = FormStartPosition.CenterParent;
+                f.ShowDialog();
+            }
+            else
+            {
+                // 일반 사용자도 지난 주문 목록만 보고 싶다면 여기서 열어도 됨
+                OrderSearchForm f = new OrderSearchForm();
+                f.StartPosition = FormStartPosition.CenterParent;
+                f.ShowDialog();
+            }
         }
 
         // menuStrip1 ItemClicked 이벤트
@@ -405,6 +426,246 @@ namespace _25_11_10
             }
 
             StatsForm f = new StatsForm();
+            f.StartPosition = FormStartPosition.CenterParent;
+            f.ShowDialog();
+        }
+
+        private void log_out_btn_Click_1(object sender, EventArgs e)
+        {
+            if (!string.IsNullOrEmpty(currentUser))
+            {
+                using (MySqlConnection conn = new MySqlConnection(connStr))
+                {
+                    conn.Open();
+                    try
+                    {
+                        // 1) 현재 유저의 가장 최근 로그인 로그에 logout_time 업데이트
+                        string sql = @"
+                            UPDATE userLogTBL
+                            SET logout_time = @logout_time
+                            WHERE user_id = @user_id
+                            ORDER BY log_id DESC
+                            LIMIT 1";
+
+                        using (MySqlCommand cmd = new MySqlCommand(sql, conn))
+                        {
+                            cmd.Parameters.AddWithValue("@logout_time", DateTime.Now);
+                            cmd.Parameters.AddWithValue("@user_id", currentUser);
+                            cmd.ExecuteNonQuery();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("로그아웃 기록 중 오류: " + ex.Message);
+                    }
+                }
+            }
+
+            // 2) 화면 상태 초기화
+            currentUser = "";
+            logout_label.Text = "";
+
+            // 관리자용 그리드 다시 숨김
+            dgvDailyResult.Visible = false;
+            normal_state_label.Text = "주문목록";
+
+            dgvCart.Visible = true;
+            btnOrderSearch.Visible = false;
+        }
+
+        private void dgvCart_CellContentClick(object sender, DataGridViewCellEventArgs e)
+        {
+
+        }
+
+        // [장바구니 그리드 갱신]
+        private void RefreshCartGrid()
+        {
+            dgvCart.Rows.Clear();
+
+            int total = 0;
+            foreach (var item in cart)
+            {
+                int rowIdx = dgvCart.Rows.Add();
+                var row = dgvCart.Rows[rowIdx];
+
+                row.Cells["colCoffeeId"].Value = item.CoffeeId;
+                row.Cells["colCoffeeName"].Value = item.CoffeeName;
+                row.Cells["colAmount"].Value = item.Amount;
+                row.Cells["colUnitPrice"].Value = item.UnitPrice;
+                row.Cells["colLineTotal"].Value = item.LineTotal;
+
+                total += item.LineTotal;
+            }
+
+            if (lblCartTotal != null)
+            {
+                lblCartTotal.Text = $"합계: {total}원";
+            }
+        }
+
+        // [커피를 장바구니에 추가]
+        private void AddToCart(int coffeeId)
+        {
+            string coffeeName = "";
+            int unitPrice = 0;
+
+            using (MySqlConnection conn = new MySqlConnection(connStr))
+            {
+                conn.Open();
+                string sql = "SELECT coffee_name, price FROM coffeeTBL WHERE coffee_id = @cid";
+                using (MySqlCommand cmd = new MySqlCommand(sql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@cid", coffeeId);
+                    using (MySqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        if (reader.Read())
+                        {
+                            coffeeName = reader.GetString("coffee_name");
+                            unitPrice = reader.GetInt32("price");
+                        }
+                        else
+                        {
+                            MessageBox.Show("해당 커피 정보를 찾을 수 없습니다.");
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // 같은 커피가 이미 있으면 수량만 +1
+            var exist = cart.Find(x => x.CoffeeId == coffeeId);
+            if (exist != null)
+            {
+                exist.Amount++;
+            }
+            else
+            {
+                cart.Add(new CartItem
+                {
+                    CoffeeId = coffeeId,
+                    CoffeeName = coffeeName,
+                    UnitPrice = unitPrice,
+                    Amount = 1
+                });
+            }
+
+            RefreshCartGrid();
+        }
+
+        private void btnCartClear_Click(object sender, EventArgs e)
+        {
+            cart.Clear();
+            RefreshCartGrid();
+        }
+
+        private void btnCartRemove_Click(object sender, EventArgs e)
+        {
+            if (dgvCart.SelectedRows.Count == 0)
+            {
+                MessageBox.Show("삭제할 항목을 선택하세요.");
+                return;
+            }
+
+            foreach (DataGridViewRow row in dgvCart.SelectedRows)
+            {
+                if (row.Index >= 0 && row.Index < cart.Count)
+                {
+                    cart.RemoveAt(row.Index);
+                }
+            }
+
+            RefreshCartGrid();
+        }
+
+        // [새 주문번호(1~10 롤링) 가져오기]
+        private int GetNextOrderId(MySqlConnection conn)
+        {
+            string sql = "SELECT IFNULL(MAX(order_id), 0) FROM salesTBL";
+            using (MySqlCommand cmd = new MySqlCommand(sql, conn))
+            {
+                object result = cmd.ExecuteScalar();
+                int last = Convert.ToInt32(result);
+                int next = (last % 10) + 1;   // 1~10 반복
+                return next;
+            }
+        }
+
+        private void btnOrder_Click(object sender, EventArgs e)
+        {
+            if (cart.Count == 0)
+            {
+                MessageBox.Show("장바구니가 비어 있습니다.");
+                return;
+            }
+
+            using (MySqlConnection conn = new MySqlConnection(connStr))
+            {
+                conn.Open();
+
+                // 1. 새 주문번호 가져오기 (1~10 롤링)
+                int newOrderId = GetNextOrderId(conn);
+
+                // 2. 로그인 사용자 (없으면 guest)
+                string userId = string.IsNullOrEmpty(currentUser) ? "guest" : currentUser;
+
+                using (MySqlTransaction tran = conn.BeginTransaction())
+                {
+                    try
+                    {
+                        foreach (var item in cart)
+                        {
+                            string sql = @"
+                                INSERT INTO salesTBL
+                                    (user_id, coffee_id, amount, price, sale_time, order_id, status)
+                                VALUES
+                                    (@uid, @cid, @amount, @price, NOW(), @order_id, 'NORMAL')";
+
+                            using (MySqlCommand cmd = new MySqlCommand(sql, conn, tran))
+                            {
+                                cmd.Parameters.AddWithValue("@uid", userId);
+                                cmd.Parameters.AddWithValue("@cid", item.CoffeeId);
+                                cmd.Parameters.AddWithValue("@amount", item.Amount);
+                                cmd.Parameters.AddWithValue("@price", item.UnitPrice);
+                                cmd.Parameters.AddWithValue("@order_id", newOrderId);
+
+                                cmd.ExecuteNonQuery();
+                            }
+                        }
+
+                        tran.Commit();
+
+                        MessageBox.Show($"주문이 완료되었습니다. 주문번호: {newOrderId}");
+
+                        cart.Clear();
+                        RefreshCartGrid();
+                    }
+                    catch (Exception ex)
+                    {
+                        tran.Rollback();
+                        MessageBox.Show("주문 중 오류: " + ex.Message);
+                    }
+                }
+            }
+        }
+
+        private void btnOrderSearch_Click(object sender, EventArgs e)
+        {
+            //if (currentUser == "admin")
+            //{
+            //    btnOrder.Visible = true;
+            //    //normal_state_label.Text = "관리자용 화면";
+
+            //    dgvCart.Visible = false; // 어드민은 카트볼필요X
+            //}
+            //else
+            //{
+            //    btnOrder.Visible = false;
+            //    //normal_state_label.Text = "주문목록";
+
+            //    //dgvCart.Visible = true;
+            //}
+            OrderSearchForm f = new OrderSearchForm();
             f.StartPosition = FormStartPosition.CenterParent;
             f.ShowDialog();
         }
